@@ -765,7 +765,11 @@ final class FestiveView: NSView {
     }
 
     // ---------- Water-reminder Santa: enhanced GIF frames (see tools/enhance_gif.py) ----------
-    static let dir = Bundle.main.executableURL!.deletingLastPathComponent()
+    // images live in Contents/Resources when installed as an app (sealed by the code signature),
+    // or next to the executable when run from the project folder during development
+    static let dir: URL = Bundle.main.bundleURL.pathExtension == "app"
+        ? (Bundle.main.resourceURL ?? Bundle.main.executableURL!.deletingLastPathComponent())
+        : Bundle.main.executableURL!.deletingLastPathComponent()
     static func ld(_ n: String) -> NSImage? { NSImage(contentsOf: dir.appendingPathComponent(n + ".png")) }
     static let gifFrames: [NSImage] = {
         var out: [NSImage] = []
