@@ -11,8 +11,9 @@ Requires Xcode command line tools (`swiftc`). Version lives in `Info.plist` (CFB
 ## Files
 - `main.swift` – the whole app
 - `*.png` – artwork loaded at runtime (copied into the .app by build.sh)
-- `santa2d_backup/` – original 2D walking-Santa pieces (current pieces are the 3D renders)
-- `gen_pieces.py` – script that cut the original 2D rig pieces
+- `santa_water.gif` – the water-reminder Santa (source)
+- `santa_gif/` – enhanced frames of that GIF used by the app. Regenerate after replacing the GIF:
+  `python3 tools/enhance_gif.py` (needs `pip3 install opencv-python pillow scipy numpy`)
 
 ## Install on a Mac (once per person)
 1. Download `ChristmasDesktop.zip` from the latest release:

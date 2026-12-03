@@ -7,10 +7,8 @@ rm -rf build && mkdir -p "$APP/Contents/MacOS"
 swiftc -O main.swift -o "$APP/Contents/MacOS/ChristmasDesktop"
 cp Info.plist "$APP/Contents/Info.plist"
 # runtime images (loaded from next to the executable)
-cp orn_*.png sf_body.png sf_bodySad.png sf_armU.png sf_armL.png sf_armR.png \
-   sp_torso.png sp_armNear.png sp_armFar.png sp_legNear.png sp_legFar.png \
-   sp_lnT.png sp_lnS.png sp_lfT.png sp_lfS.png sp_anU.png sp_anL.png sp_afU.png sp_afL.png \
-   hang_santa.png hang_rope.png screensaver_bg.png "$APP/Contents/MacOS/"
+cp orn_*.png hang_santa.png hang_rope.png screensaver_bg.png "$APP/Contents/MacOS/"
+cp -R santa_gif "$APP/Contents/MacOS/"     # water-reminder Santa frames (made by tools/enhance_gif.py)
 codesign --force --deep -s - "$APP"
 cp "READ ME FIRST.txt" build/ChristmasDesktop/
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)

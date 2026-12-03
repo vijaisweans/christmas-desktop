@@ -47,6 +47,7 @@ final class FestiveView: NSView {
     var timer: Timer?
     // hanging Santa on a rope (top-right of the main display)
     struct Note { var x, y, vx, vy, life, size, phase: CGFloat; var glyph: String; var color: NSColor }
+    var gifT: CGFloat = 0, sparkles: [Spray] = []                       // water-Santa GIF clock + "poof" sparkles
     var hangA: CGFloat = 0.3, hangW: CGFloat = 0, hangDrag = false, hangGrab: CGFloat = 0, hoverHang = false
     var hangMoved: CGFloat = 0, hangPress = CGPoint.zero, wasHoverHang = false
     var notes: [Note] = [], noteTimer: CGFloat = 0, singT: CGFloat = 0
@@ -144,7 +145,7 @@ final class FestiveView: NSView {
         guard !saver else { return }
         guard isPrimary, !santaActive else { return }
         santaActive = true; phase = .walkIn; phaseT = 0; santaT = 0; mood = 0
-        santaX = -110; santaFacing = 1; yaw = 1
+        santaX = -90; santaFacing = 1; yaw = 1; gifT = 0
     }
 
     func answer(_ drank: Bool) {
@@ -153,7 +154,7 @@ final class FestiveView: NSView {
     }
 
     func askLayout() -> (bubble: CGRect, drank: CGRect, later: CGRect, cancel: CGRect) {
-        let by = baseY + FestiveView.imgH * FestiveView.santaScale + 14
+        let by = baseY + FestiveView.gifH + 6
         let b = CGRect(x: santaX - 92, y: by, width: 184, height: 66)
         return (b, CGRect(x: b.minX + 8, y: b.minY + 8, width: 82, height: 24),
                    CGRect(x: b.maxX - 90, y: b.minY + 8, width: 82, height: 24),
@@ -218,6 +219,8 @@ final class FestiveView: NSView {
         }
         for i in spray.indices { spray[i].x += spray[i].vx * dt; spray[i].y += spray[i].vy * dt; spray[i].vy -= 420 * dt; spray[i].life -= dt * 1.4 }
         spray.removeAll { $0.life <= 0 || $0.y < ground - 2 }
+        for i in sparkles.indices { sparkles[i].x += sparkles[i].vx * dt; sparkles[i].y += sparkles[i].vy * dt; sparkles[i].vy -= 60 * dt; sparkles[i].life -= dt * 0.9 }
+        sparkles.removeAll { $0.life <= 0 }
 
         if saver {     // ornaments just sway gently in the breeze
             for i in ornaments.indices {
@@ -335,17 +338,19 @@ final class FestiveView: NSView {
         var targetYaw = walkYaw, walking = false, talking = false
         if santaActive {
             santaT += dt; phaseT += dt
-            let stepLen: CGFloat = 33, steps: CGFloat = 4          // Santa takes only 4 steps
-            let xs: CGFloat = -40, xt = xs + stepLen * steps
+            let xs: CGFloat = -90, xt: CGFloat = 100
+            let n = max(1, FestiveView.gifFrames.count)
             switch phase {
             case .idle: break
-            case .walkIn:
-                let dur = steps * .pi / 8                       // one step = half a walk cycle
+            case .walkIn:                                       // walks in with the GIF walk cycle
+                let dur: CGFloat = 2.6
                 santaX = xs + (xt - xs) * min(1, phaseT / dur); santaFacing = 1; walking = true
+                gifT += dt
                 if phaseT >= dur { phase = .turnFront; phaseT = 0 }
-            case .turnFront:
+            case .turnFront:                                    // finish the step until he's standing (frame 0)
                 targetYaw = 0
-                if phaseT >= 0.8 { phase = .ask; phaseT = 0 }
+                if Int(gifT * FestiveView.gifFPS) % n != 0 { gifT += dt }
+                if phaseT >= 0.35 && Int(gifT * FestiveView.gifFPS) % n == 0 { phase = .ask; phaseT = 0 }
             case .ask:
                 targetYaw = 0; talking = true
                 if phaseT > 45 { answer(false) }                      // no answer = "Later"
@@ -355,13 +360,16 @@ final class FestiveView: NSView {
             case .sad:
                 targetYaw = 0
                 if phaseT >= 2.8 { phase = .turnLeft; phaseT = 0 }
-            case .turnLeft:
-                santaFacing = -1
-                if phaseT >= 0.8 { phase = .walkOut; phaseT = 0 }
+            case .turnLeft:                                     // sparkly "poof" exit
+                if phaseT < dt * 1.5 {
+                    for _ in 0..<26 {
+                        let a = CGFloat.random(in: 0...(2 * .pi)), v = CGFloat.random(in: 40...150)
+                        sparkles.append(Spray(x: santaX, y: baseY + FestiveView.gifH * 0.5, vx: cos(a) * v, vy: sin(a) * v + 30, life: 1))
+                    }
+                }
+                if phaseT >= 0.7 { phase = .walkOut; phaseT = 0 }
             case .walkOut:
-                let dur: CGFloat = steps * .pi / (mood == 2 ? 5.3 : 8)
-                santaX = xt + (xs - xt) * min(1, phaseT / dur); santaFacing = -1; walking = true
-                if phaseT >= dur { santaActive = false; phase = .idle }
+                santaActive = false; phase = .idle
             }
         }
         yaw += (targetYaw - yaw) * min(1, dt * 4)
@@ -426,12 +434,17 @@ final class FestiveView: NSView {
 
         if plowActive && snowOn { drawPlow(ctx, x: plowX, y: 0) }
         if hangOn { drawHang(ctx) }
+        for sp in sparkles {                                                  // Santa's "poof"
+            let a = NSAttributedString(string: "✦", attributes: [.font: NSFont.systemFont(ofSize: 8 + 8 * sp.life),
+                .foregroundColor: NSColor(calibratedRed: 1, green: 0.85, blue: 0.4, alpha: max(0, sp.life))])
+            a.draw(at: CGPoint(x: sp.x - 5, y: sp.y - 5))
+        }
         ctx.setFillColor(NSColor.white.cgColor)
         for sp in spray { ctx.setAlpha(max(0, sp.life)); ctx.fillEllipse(in: CGRect(x: sp.x, y: sp.y, width: 3, height: 3)) }
         ctx.setAlpha(1)
 
         if santaActive {
-            drawSanta(ctx, x: santaX, y: baseY, facing: santaFacing, scale: FestiveView.santaScale)
+            drawSanta(ctx, x: santaX, y: baseY)
             var text: String? = nil
             var alpha: CGFloat = 0
             switch phase {
@@ -480,7 +493,7 @@ final class FestiveView: NSView {
                 for k in 0..<7 {
                     let p = (santaT * 60 + CGFloat(k) * 22).truncatingRemainder(dividingBy: 150)
                     ctx.setAlpha(max(0, 1 - p / 150))
-                    draw(["💙", "⭐️", "💧", "🎉"][k % 4], at: CGPoint(x: santaX + sin(santaT * 2 + CGFloat(k) * 1.7) * 80, y: baseY + 90 + p), size: 14)
+                    draw(["💙", "⭐️", "💧", "🎉"][k % 4], at: CGPoint(x: santaX + sin(santaT * 2 + CGFloat(k) * 1.7) * 80, y: baseY + FestiveView.gifH * 0.75 + p), size: 14)
                 }
                 ctx.restoreGState()
             }
@@ -628,102 +641,47 @@ final class FestiveView: NSView {
         ctx.restoreGState()
     }
 
-    // ---------- Santa: real front + side views (from your turnaround sheet), rigged like a puppet ----------
+    // ---------- Water-reminder Santa: enhanced GIF frames (see tools/enhance_gif.py) ----------
     static let dir = Bundle.main.executableURL!.deletingLastPathComponent()
     static func ld(_ n: String) -> NSImage? { NSImage(contentsOf: dir.appendingPathComponent(n + ".png")) }
-    static let sfBody = ld("sf_body"), sfBodySad = ld("sf_bodySad"), sfArmR = ld("sf_armR")
-    static let spTorso = ld("sp_torso"), spArmNear = ld("sp_armNear"), spArmFar = ld("sp_armFar")
-    static let spLegNear = ld("sp_legNear"), spLegFar = ld("sp_legFar")
-    static let sfArmU = ld("sf_armU"), sfArmL = ld("sf_armL")
-    static let lnT = ld("sp_lnT"), lnS = ld("sp_lnS"), lfT = ld("sp_lfT"), lfS = ld("sp_lfS")
-    static let anU = ld("sp_anU"), anL = ld("sp_anL"), afU = ld("sp_afU"), afL = ld("sp_afL")
-    static let fW: CGFloat = 320, pW: CGFloat = 280, imgH: CGFloat = 570
-    static let santaScale: CGFloat = 0.20
+    static let gifFrames: [NSImage] = {
+        var out: [NSImage] = []
+        while let im = NSImage(contentsOf: dir.appendingPathComponent(String(format: "santa_gif/gs_%03d.png", out.count))) { out.append(im) }
+        return out
+    }()
+    static let gifH: CGFloat = 150, gifFPS: CGFloat = 30
+    // eyes in the standing frame, as fractions of the frame (for tears)
+    static let gifEyes: [(CGFloat, CGFloat)] = [(0.527, 0.19), (0.600, 0.175)]
 
-    func drawSanta(_ ctx: CGContext, x: CGFloat, y: CGFloat, facing: CGFloat, scale: CGFloat) {
-        guard let sfBody = FestiveView.sfBody, let sfArmR = FestiveView.sfArmR,
-              let spTorso = FestiveView.spTorso, let spArmNear = FestiveView.spArmNear, let spArmFar = FestiveView.spArmFar,
-              let spLegNear = FestiveView.spLegNear, let spLegFar = FestiveView.spLegFar,
-              let sfArmU = FestiveView.sfArmU, let sfArmL = FestiveView.sfArmL,
-              let lnT = FestiveView.lnT, let lnS = FestiveView.lnS, let lfT = FestiveView.lfT, let lfS = FestiveView.lfS,
-              let anU = FestiveView.anU, let anL = FestiveView.anL, let afU = FestiveView.afU, let afL = FestiveView.afL else { return }
-        _ = spLegNear; _ = spLegFar; _ = spArmNear; _ = spArmFar; _ = sfArmR
-        let H = FestiveView.imgH
-        let ph = santaT * (mood == 2 ? 5.3 : 8)                   // walk cycle phase
+    func drawSanta(_ ctx: CGContext, x: CGFloat, y: CGFloat) {
+        let frames = FestiveView.gifFrames
+        guard !frames.isEmpty else { return }
+        let walkingNow = phase == .walkIn || phase == .turnFront
+        let im = frames[walkingNow ? Int(gifT * FestiveView.gifFPS) % frames.count : 0]
+        let H = FestiveView.gifH, W = H * im.size.width / im.size.height
         let sad: CGFloat = mood == 2 ? 1 : 0
-        let profile = yaw > 0.5
-        // turning: the figure narrows, swaps view at the narrowest point, then widens again
-        let sxv: CGFloat = profile ? 0.55 + 0.45 * (yaw - 0.5) / 0.5 : 1 - 0.45 * (yaw / 0.5)
+        var alpha: CGFloat = 1, shrink: CGFloat = 1
+        if phase == .turnLeft { let p = min(1, phaseT / 0.7); alpha = 1 - p; shrink = 1 - 0.75 * p }
 
         ctx.saveGState()
+        ctx.interpolationQuality = .high
         ctx.translateBy(x: x, y: y)
-        ctx.setFillColor(NSColor(white: 0, alpha: 0.22).cgColor)
-        ctx.fillEllipse(in: CGRect(x: -scale * 150 * sxv, y: -5, width: scale * 300 * sxv, height: 10))
-        let tf = sin(CGFloat.pi * min(1, max(0, yaw)))
-        let hop: CGFloat = (tf > 0.05 && yaw > 0.02 && yaw < 0.98) ? tf * 6 : 0
-        ctx.translateBy(x: 0, y: hop)
-        ctx.scaleBy(x: scale * sxv * (profile ? facing : 1), y: scale * (1 + 0.035 * tf))
-
-        if !profile {
-            // ---------- FRONT: talking / reactions ----------
-            let W = FestiveView.fW
-            let rect = CGRect(x: -W / 2, y: -15, width: W, height: H)
-            func P(_ px: CGFloat, _ py: CGFloat) -> CGPoint { CGPoint(x: px - 60 - W / 2, y: 555 - py) }
-            let jump: CGFloat = (phase == .happy) ? abs(sin(santaT * 7)) * 60 : 0
-            let bob = sin(santaT * 6) * 3 * raise - 8 * sad
-            ctx.translateBy(x: 0, y: jump + bob)
-            (mood == 2 ? (FestiveView.sfBodySad ?? sfBody) : sfBody).draw(in: rect)
-            if mood == 2 {                                         // tears
-                for (ex, ey, o) in [(CGFloat(192), CGFloat(178), CGFloat(0)), (248, 178, 0.5)] {
-                    let f = (santaT * 0.8 + o).truncatingRemainder(dividingBy: 1)
-                    let q = P(ex, ey + f * 60)
-                    ctx.setFillColor(NSColor(calibratedRed: 0.35, green: 0.7, blue: 1, alpha: 0.9 * (1 - f)).cgColor)
-                    ctx.fillEllipse(in: CGRect(x: q.x - 4, y: q.y - 6, width: 8, height: 12))
-                }
+        ctx.setFillColor(NSColor(white: 0, alpha: 0.22 * alpha).cgColor)               // ground shadow
+        ctx.fillEllipse(in: CGRect(x: -44 * shrink, y: -5, width: 88 * shrink, height: 10))
+        let jump: CGFloat = phase == .happy ? abs(sin(santaT * 7)) * 26 : 0
+        let breathe: CGFloat = (phase == .ask || phase == .happy) ? 1 + 0.015 * sin(santaT * 3) : 1
+        ctx.translateBy(x: 0, y: jump - 4 * sad)
+        ctx.rotate(by: -0.04 * sad)
+        ctx.scaleBy(x: shrink, y: shrink * breathe)
+        ctx.setAlpha(alpha)
+        im.draw(in: CGRect(x: -W / 2, y: -2, width: W, height: H))
+        if mood == 2 && phase == .sad {                                                  // tears
+            for (k, e) in FestiveView.gifEyes.enumerated() {
+                let f = (santaT * 0.8 + CGFloat(k) * 0.5).truncatingRemainder(dividingBy: 1)
+                let q = CGPoint(x: -W / 2 + e.0 * W, y: -2 + H * (1 - e.1) - f * 26)
+                ctx.setFillColor(NSColor(calibratedRed: 0.35, green: 0.7, blue: 1, alpha: 0.9 * (1 - f)).cgColor)
+                ctx.fillEllipse(in: CGRect(x: q.x - 2.5, y: q.y - 4, width: 5, height: 8))
             }
-            // right arm waves while he talks: upper arm raised, forearm waves at the elbow
-            let sh = P(300, 275), el = P(337.5, 322.5)        // 3D Santa: shoulder / elbow
-            let ang = (2.15 + sin(santaT * 3) * 0.06) * raise + sin(santaT * 2) * 0.02
-            let wave = (sin(santaT * 8) * 0.5 + 0.1) * raise
-            ctx.translateBy(x: sh.x, y: sh.y); ctx.rotate(by: ang); ctx.translateBy(x: -sh.x, y: -sh.y)
-            ctx.saveGState()
-            ctx.translateBy(x: el.x, y: el.y); ctx.rotate(by: wave); ctx.translateBy(x: -el.x, y: -el.y)
-            sfArmL.draw(in: rect)
-            ctx.restoreGState()
-            sfArmU.draw(in: rect)
-        } else {
-            // ---------- SIDE: walking (legs and arms swing in-plane) ----------
-            let W = FestiveView.pW
-            let rect = CGRect(x: -W / 2, y: -15, width: W, height: H)
-            func P(_ px: CGFloat, _ py: CGFloat) -> CGPoint { CGPoint(x: px - 470 - W / 2, y: 555 - py) }
-            let hip = P(610, 395), shoulder = P(610, 275), knee = P(610, 440), elbow = P(615, 322.5)   // 3D Santa joints
-            let swing: CGFloat = 0.55 * (1 - 0.35 * sad)
-            ctx.rotate(by: -0.03 * amp - 0.02 * sad)              // slight forward lean
-
-            func rotAbout(_ p: CGPoint, _ a: CGFloat, _ f: () -> Void) {
-                ctx.saveGState(); ctx.translateBy(x: p.x, y: p.y); ctx.rotate(by: a); ctx.translateBy(x: -p.x, y: -p.y); f(); ctx.restoreGState()
-            }
-            func leg(_ thigh: NSImage, _ shin: NSImage, _ phi: CGFloat) {
-                let th = swing * sin(phi) * amp, bend = max(0, cos(phi)) * 0.55 * amp, lift = max(0, cos(phi)) * 7 * amp
-                ctx.saveGState(); ctx.translateBy(x: 0, y: lift)
-                rotAbout(hip, th) { rotAbout(knee, -bend) { shin.draw(in: rect) }; thigh.draw(in: rect) }
-                ctx.restoreGState()
-            }
-            let armSwing: CGFloat = 0.6 * (1 - 0.5 * sad)
-            let idle = sin(santaT * 2) * 0.03
-            func arm(_ up: NSImage, _ low: NSImage, _ a: CGFloat) {
-                let fwd = max(0, a / armSwing), flex = (0.15 + 0.4 * fwd) * amp + 0.1
-                rotAbout(shoulder, a) { rotAbout(elbow, flex) { low.draw(in: rect) }; up.draw(in: rect) }
-            }
-            leg(lfT, lfS, ph + .pi)
-            arm(afU, afL, armSwing * sin(ph) * amp + idle)
-            leg(lnT, lnS, ph)
-            let bob = (abs(cos(ph)) * 9 - 9) * amp - 6 * sad
-            let sway = 0.035 * sin(ph) * amp
-            ctx.saveGState()
-            ctx.translateBy(x: 0, y: bob)
-            rotAbout(hip, sway) { spTorso.draw(in: rect); arm(anU, anL, -armSwing * sin(ph) * amp + idle) }
-            ctx.restoreGState()
         }
         ctx.restoreGState()
     }
