@@ -1,0 +1,32 @@
+CHRISTMAS DESKTOP  (Mac only)
+Snow, hanging ornaments, a snowplow, and Santa who reminds you to drink water.
+
+INSTALL  (1 minute)
+  1. Drag  ChristmasDesktop.app  into your  Applications  folder.
+  2. Open the  Terminal  app and type this (note the SPACE at the end, do NOT press Enter yet):
+
+        xattr -cr 
+
+  3. Now DRAG the ChristmasDesktop.app icon from Finder into the Terminal window.
+     Its path appears by itself. Press Enter.
+  4. Double-click ChristmasDesktop.app. A tree icon appears in the top menu bar.
+
+WHY?
+  The app is not from the App Store, so macOS shows "Apple could not verify..." for downloaded apps.
+  That Terminal command only removes the download warning for this one app.
+  (Tip: type the command by hand rather than copy-pasting; pasted text can hide odd characters.)
+
+  No Terminal?  Double-click the app, click "Done" (NOT "Move to Bin"), then open
+  System Settings -> Privacy & Security -> scroll down -> "Open Anyway" -> enter your password.
+
+USING IT
+  Click the tree icon in the top menu bar:
+    - ON/OFF switches for everything, snow, ornaments, Santa reminders and the Screensaver
+    - "Start at login" to launch it automatically
+    - "Start screensaver now" to preview it. It also starts by itself after 5 minutes idle;
+      move the mouse or press any key to exit.
+    - "Remind me to drink water now" to test Santa
+    - Quit
+  Santa visits every 20 minutes:  Drank it = celebrate,  Later = sad + asks again in 10 min,  X = dismiss.
+
+UNINSTALL: Quit from the menu, then delete the app from Applications.

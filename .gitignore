@@ -1,0 +1,10 @@
+# build output
+/ChristmasDesktop
+/ChristmasDesktop.new
+/dist/
+/build/
+*.zip
+# old copies of the source
+*.bak*
+main.swift.windowsnow
+.DS_Store
