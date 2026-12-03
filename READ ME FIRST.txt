@@ -1,36 +1,44 @@
 CHRISTMAS DESKTOP  (Mac only)
-Snow, hanging ornaments, a snowplow, and Santa who reminds you to drink water.
+Snow with a snowplow, swinging ornaments, a hanging Santa who sings Jingle Bells,
+Santa reminding you to drink water, and a Christmas screensaver.
 
-INSTALL  (1 minute)
+INSTALL  (2 minutes, only once)
   1. Drag  ChristmasDesktop.app  into your  Applications  folder.
-  2. Open the  Terminal  app and type this (note the SPACE at the end, do NOT press Enter yet):
+  2. Double-click ChristmasDesktop.app.
+     macOS says it "could not verify" the app (it isn't from the App Store).
+     Click  Done  (NOT "Move to Bin").
+  3. Open  System Settings -> Privacy & Security, scroll down to
+     "ChristmasDesktop was blocked..." and click  Open Anyway,  then enter your password.
+  4. A  🎄  appears in the top menu bar. Click it and turn on  "Start at login".
 
-        xattr -cr 
+  Alternative to steps 2-3 (Terminal):  type  xattr -cr  followed by a SPACE,
+  drag ChristmasDesktop.app from Applications into the Terminal window, press Enter,
+  then double-click the app.
 
-  3. Now DRAG the ChristmasDesktop.app icon from Finder into the Terminal window.
-     Its path appears by itself. Press Enter.
-  4. Double-click ChristmasDesktop.app. A tree icon appears in the top menu bar.
+UPDATES
+  Automatic. The app checks for new versions when it starts and every 3 hours,
+  installs them by itself and restarts. To update right away: 🎄 -> "Check for updates…".
+  Your on/off choices and screensaver pictures are kept.
 
-WHY?
-  The app is not from the App Store, so macOS shows "Apple could not verify..." for downloaded apps.
-  That Terminal command only removes the download warning for this one app.
-  (Tip: type the command by hand rather than copy-pasting; pasted text can hide odd characters.)
+USING IT  (click 🎄 in the menu bar)
+  - Christmas effects:  turn everything on/off
+  - Snow & snowplow,  Hanging balloons & stars:  on/off
+  - Santa water reminders:  Santa walks in every 30 minutes (first visit 30 min after start)
+      Done = he celebrates and bursts into chocolates & candies
+      Later = asks again in 30 minutes        X = dismiss
+      "Remind me to drink water now" to see him straight away
+  - Hanging Santa on rope (top-right): on/off
+      Swing automatically:  on/off
+      Swing when mouse touches him:  on/off
+      Santa sings Jingle Bells (sound):  on/off   ("Make hanging Santa sing now" to hear it)
+      Click or drag him to swing him.
+  - Screensaver: on/off.  "Screensaver settings":
+      Christmas picture (default)  or  Choose my own picture(s)…  (several = slideshow)
+      Start after 1 / 2 / 5 / 10 / 15 / 30 minutes idle
+      Ornaments on screensaver on/off,  Preview screensaver
+      Move the mouse or press any key to exit. (It does not lock your Mac -
+      use Control-Command-Q to lock when you step away.)
+  - Start at login,  Check for updates…,  Quit
 
-  No Terminal?  Double-click the app, click "Done" (NOT "Move to Bin"), then open
-  System Settings -> Privacy & Security -> scroll down -> "Open Anyway" -> enter your password.
-
-USING IT
-  Click the tree icon in the top menu bar:
-    - ON/OFF switches for everything, snow, ornaments, Santa reminders and the Screensaver
-    - "Start at login" to launch it automatically
-    - "Start screensaver now" to preview it. It also starts by itself after 5 minutes idle;
-      move the mouse or press any key to exit.
-    - "Remind me to drink water now" to test Santa
-    - Quit
-  Screensaver settings (in the 🎄 menu):
-    - "Christmas picture (default)" or "Choose my own picture(s)…" (pick several for a slideshow)
-    - "Start after" 1 / 2 / 5 / 10 / 15 / 30 minutes idle
-    - "Ornaments on screensaver" on/off,  "Preview screensaver"
-  Santa visits every 30 minutes (first visit 30 min after start):  Done = celebrate,  Later = asks again in 30 min,  X = dismiss.
-
-UNINSTALL: Quit from the menu, then delete the app from Applications.
+UNINSTALL
+  🎄 -> Quit, then delete ChristmasDesktop.app from Applications.

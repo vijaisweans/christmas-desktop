@@ -12,5 +12,5 @@ cp -R santa_gif "$APP/Contents/MacOS/"     # water-reminder Santa frames (made b
 codesign --force --deep -s - "$APP"
 cp "READ ME FIRST.txt" build/ChristmasDesktop/
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
-(cd build && ditto -c -k --keepParent ChristmasDesktop "ChristmasDesktop-$VERSION.zip")
+(cd build && ditto -c -k --norsrc --noextattr --keepParent ChristmasDesktop "ChristmasDesktop-$VERSION.zip")
 echo "Built build/ChristmasDesktop-$VERSION.zip"
