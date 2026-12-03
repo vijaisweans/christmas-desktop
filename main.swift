@@ -103,6 +103,8 @@ final class FestiveView: NSView {
     // hanging Santa on a rope (top-right of the main display)
     struct Note { var x, y, vx, vy, life, size, phase: CGFloat; var glyph: String; var color: NSColor }
     var gifT: CGFloat = 0, sparkles: [Spray] = []                       // water-Santa GIF clock + "poof" sparkles
+    struct Candy { var x, y, vx, vy, rot, spin, life, size: CGFloat; var glyph: String }
+    var candies: [Candy] = []                                            // chocolates & candies spilled after "Done"
     var hangA: CGFloat = 0.3, hangW: CGFloat = 0, hangDrag = false, hangGrab: CGFloat = 0, hoverHang = false
     var hangMoved: CGFloat = 0, hangPress = CGPoint.zero, wasHoverHang = false
     var notes: [Note] = [], noteTimer: CGFloat = 0, singT: CGFloat = 0
@@ -303,6 +305,18 @@ final class FestiveView: NSView {
         spray.removeAll { $0.life <= 0 || $0.y < ground - 2 }
         for i in sparkles.indices { sparkles[i].x += sparkles[i].vx * dt; sparkles[i].y += sparkles[i].vy * dt; sparkles[i].vy -= 60 * dt; sparkles[i].life -= dt * 0.9 }
         sparkles.removeAll { $0.life <= 0 }
+        for i in candies.indices {                                           // treats fall, bounce and roll on the ground
+            candies[i].vy -= 650 * dt
+            candies[i].x += candies[i].vx * dt; candies[i].y += candies[i].vy * dt
+            candies[i].rot += candies[i].spin * dt
+            if candies[i].y < baseY + 2 {
+                candies[i].y = baseY + 2
+                candies[i].vy = abs(candies[i].vy) > 60 ? -candies[i].vy * 0.45 : 0
+                candies[i].vx *= 0.82; candies[i].spin = candies[i].vx / 9
+            }
+            candies[i].life -= dt / 4.0
+        }
+        candies.removeAll { $0.life <= 0 || $0.x < -40 || $0.x > bounds.width + 40 }
 
         if saver && picURLs.count > 1 {
             slideT += dt
@@ -447,7 +461,15 @@ final class FestiveView: NSView {
                 targetYaw = 0
                 if phaseT >= 2.8 { phase = .turnLeft; phaseT = 0 }
             case .turnLeft:                                     // sparkly "poof" exit
-                if phaseT < dt * 1.5 {
+                if phaseT < dt * 1.5 && mood == 1 {             // "Done": he bursts into chocolates & candies
+                    let treats = ["🍫", "🍬", "🍭", "🍫", "🍬", "🍩", "🍪"]
+                    for _ in 0..<30 {
+                        let a = CGFloat.random(in: 0.25...(.pi - 0.25)), v = CGFloat.random(in: 120...300)
+                        candies.append(Candy(x: santaX + .random(in: -20...20), y: baseY + FestiveView.gifH * 0.45,
+                                             vx: cos(a) * v, vy: sin(a) * v, rot: .random(in: 0...6.28), spin: .random(in: -9...9),
+                                             life: 1, size: .random(in: 13...21), glyph: treats.randomElement()!))
+                    }
+                } else if phaseT < dt * 1.5 {                   // "Later": soft gold sparkle
                     for _ in 0..<26 {
                         let a = CGFloat.random(in: 0...(2 * .pi)), v = CGFloat.random(in: 40...150)
                         sparkles.append(Spray(x: santaX, y: baseY + FestiveView.gifH * 0.5, vx: cos(a) * v, vy: sin(a) * v + 30, life: 1))
@@ -530,6 +552,15 @@ final class FestiveView: NSView {
             let a = NSAttributedString(string: "✦", attributes: [.font: NSFont.systemFont(ofSize: 8 + 8 * sp.life),
                 .foregroundColor: NSColor(calibratedRed: 1, green: 0.85, blue: 0.4, alpha: max(0, sp.life))])
             a.draw(at: CGPoint(x: sp.x - 5, y: sp.y - 5))
+        }
+        for c in candies {                                                    // spilled chocolates & candies
+            let a = NSAttributedString(string: c.glyph, attributes: [.font: NSFont.systemFont(ofSize: c.size)])
+            let sz = a.size()
+            ctx.saveGState()
+            ctx.setAlpha(max(0, min(1, c.life / 0.3)))                        // fade out at the end
+            ctx.translateBy(x: c.x, y: c.y + sz.height * 0.35); ctx.rotate(by: c.rot)
+            a.draw(at: CGPoint(x: -sz.width / 2, y: -sz.height / 2))
+            ctx.restoreGState()
         }
         ctx.setFillColor(NSColor.white.cgColor)
         for sp in spray { ctx.setAlpha(max(0, sp.life)); ctx.fillEllipse(in: CGRect(x: sp.x, y: sp.y, width: 3, height: 3)) }
