@@ -154,11 +154,11 @@ final class FestiveView: NSView {
     }
 
     func askLayout() -> (bubble: CGRect, drank: CGRect, later: CGRect, cancel: CGRect) {
-        let by = baseY + FestiveView.gifH + 6
-        let b = CGRect(x: santaX - 92, y: by, width: 184, height: 66)
-        return (b, CGRect(x: b.minX + 8, y: b.minY + 8, width: 82, height: 24),
-                   CGRect(x: b.maxX - 90, y: b.minY + 8, width: 82, height: 24),
-                CGRect(x: b.maxX - 12, y: b.maxY - 12, width: 22, height: 22))
+        let by = baseY + FestiveView.gifH + 6                       // small, compact bubble
+        let b = CGRect(x: santaX - 64, y: by, width: 128, height: 48)
+        return (b, CGRect(x: b.minX + 6, y: b.minY + 6, width: 55, height: 19),
+                   CGRect(x: b.maxX - 61, y: b.minY + 6, width: 55, height: 19),
+                CGRect(x: b.maxX - 9, y: b.maxY - 9, width: 16, height: 16))
     }
 
     func startPlow() {
@@ -448,9 +448,9 @@ final class FestiveView: NSView {
             var text: String? = nil
             var alpha: CGFloat = 0
             switch phase {
-            case .ask: text = "Time to drink water! 💧"; alpha = min(1, phaseT / 0.3)
-            case .happy: text = "Great job! Stay hydrated 💙"; alpha = max(0, min(1, phaseT / 0.3, (2.8 - phaseT) / 0.3))
-            case .sad: text = "Okay… I'll remind you later 😢"; alpha = max(0, min(1, phaseT / 0.3, (2.8 - phaseT) / 0.3))
+            case .ask: text = "Drink water! 💧"; alpha = min(1, phaseT / 0.3)
+            case .happy: text = "Great job! 💙"; alpha = max(0, min(1, phaseT / 0.3, (2.8 - phaseT) / 0.3))
+            case .sad: text = "Okay, later! 👍"; alpha = max(0, min(1, phaseT / 0.3, (2.8 - phaseT) / 0.3))
             default: break
             }
             if let text = text, alpha > 0 {
@@ -459,30 +459,30 @@ final class FestiveView: NSView {
                 let L = askLayout()
                 let ask = phase == .ask
                 let attr = NSAttributedString(string: text, attributes: [
-                    /*bubble*/ .font: NSFont.boldSystemFont(ofSize: 12),
+                    /*bubble*/ .font: NSFont.boldSystemFont(ofSize: 10),
                     .foregroundColor: NSColor(calibratedRed: 0.1, green: 0.25, blue: 0.5, alpha: 1)])
                 let ts = attr.size()
-                let r = ask ? L.bubble : CGRect(x: santaX - ts.width / 2 - 10, y: L.bubble.minY, width: ts.width + 20, height: ts.height + 12)
+                let r = ask ? L.bubble : CGRect(x: santaX - ts.width / 2 - 8, y: L.bubble.minY + (phase == .happy ? 28 : 0), width: ts.width + 16, height: ts.height + 8)   // above his jump
                 NSColor.white.setFill()
-                NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10).fill()
+                NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
                 let tail = NSBezierPath()
                 tail.move(to: CGPoint(x: santaX - 6, y: r.minY + 1)); tail.line(to: CGPoint(x: santaX + 4, y: r.minY + 1))
                 tail.line(to: CGPoint(x: santaX, y: r.minY - 7)); tail.close(); tail.fill()
-                attr.draw(at: CGPoint(x: santaX - ts.width / 2, y: ask ? r.maxY - ts.height - 8 : r.minY + 6))
+                attr.draw(at: CGPoint(x: santaX - ts.width / 2, y: ask ? r.maxY - ts.height - 5 : r.minY + 4))
                 if ask {
                     func button(_ br: CGRect, _ title: String, _ c: NSColor, _ hover: Bool) {
                         (hover ? c.blended(withFraction: 0.28, of: .white) ?? c : c).setFill()
                         NSBezierPath(roundedRect: br, xRadius: 8, yRadius: 8).fill()
-                        let a = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.white])
+                        let a = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: 9.5), .foregroundColor: NSColor.white])
                         let sz = a.size()
                         a.draw(at: CGPoint(x: br.midX - sz.width / 2, y: br.midY - sz.height / 2))
                     }
-                    button(L.drank, "Drank it ✓", NSColor(calibratedRed: 0.13, green: 0.62, blue: 0.35, alpha: 1), hoverDrank)
+                    button(L.drank, "Done ✓", NSColor(calibratedRed: 0.13, green: 0.62, blue: 0.35, alpha: 1), hoverDrank)
                     button(L.later, "Later", NSColor(calibratedWhite: 0.5, alpha: 1), hoverLater)
                     // cancel (✕) in the bubble's top-right corner
                     (hoverCancel ? NSColor(calibratedRed: 0.9, green: 0.3, blue: 0.3, alpha: 1) : NSColor(calibratedWhite: 0.35, alpha: 1)).setFill()
                     NSBezierPath(ovalIn: L.cancel).fill()
-                    let x = NSAttributedString(string: "✕", attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.white])
+                    let x = NSAttributedString(string: "✕", attributes: [.font: NSFont.boldSystemFont(ofSize: 8.5), .foregroundColor: NSColor.white])
                     let xs = x.size()
                     x.draw(at: CGPoint(x: L.cancel.midX - xs.width / 2, y: L.cancel.midY - xs.height / 2))
                 }
@@ -650,8 +650,6 @@ final class FestiveView: NSView {
         return out
     }()
     static let gifH: CGFloat = 150, gifFPS: CGFloat = 30
-    // eyes in the standing frame, as fractions of the frame (for tears)
-    static let gifEyes: [(CGFloat, CGFloat)] = [(0.527, 0.19), (0.600, 0.175)]
 
     func drawSanta(_ ctx: CGContext, x: CGFloat, y: CGFloat) {
         let frames = FestiveView.gifFrames
@@ -659,7 +657,6 @@ final class FestiveView: NSView {
         let walkingNow = phase == .walkIn || phase == .turnFront
         let im = frames[walkingNow ? Int(gifT * FestiveView.gifFPS) % frames.count : 0]
         let H = FestiveView.gifH, W = H * im.size.width / im.size.height
-        let sad: CGFloat = mood == 2 ? 1 : 0
         var alpha: CGFloat = 1, shrink: CGFloat = 1
         if phase == .turnLeft { let p = min(1, phaseT / 0.7); alpha = 1 - p; shrink = 1 - 0.75 * p }
 
@@ -670,19 +667,10 @@ final class FestiveView: NSView {
         ctx.fillEllipse(in: CGRect(x: -44 * shrink, y: -5, width: 88 * shrink, height: 10))
         let jump: CGFloat = phase == .happy ? abs(sin(santaT * 7)) * 26 : 0
         let breathe: CGFloat = (phase == .ask || phase == .happy) ? 1 + 0.015 * sin(santaT * 3) : 1
-        ctx.translateBy(x: 0, y: jump - 4 * sad)
-        ctx.rotate(by: -0.04 * sad)
+        ctx.translateBy(x: 0, y: jump)
         ctx.scaleBy(x: shrink, y: shrink * breathe)
         ctx.setAlpha(alpha)
         im.draw(in: CGRect(x: -W / 2, y: -2, width: W, height: H))
-        if mood == 2 && phase == .sad {                                                  // tears
-            for (k, e) in FestiveView.gifEyes.enumerated() {
-                let f = (santaT * 0.8 + CGFloat(k) * 0.5).truncatingRemainder(dividingBy: 1)
-                let q = CGPoint(x: -W / 2 + e.0 * W, y: -2 + H * (1 - e.1) - f * 26)
-                ctx.setFillColor(NSColor(calibratedRed: 0.35, green: 0.7, blue: 1, alpha: 0.9 * (1 - f)).cgColor)
-                ctx.fillEllipse(in: CGRect(x: q.x - 2.5, y: q.y - 4, width: 5, height: 8))
-            }
-        }
         ctx.restoreGState()
     }
 }
