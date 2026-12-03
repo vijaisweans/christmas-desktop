@@ -906,20 +906,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.menu = menu
         statusItem.button?.title = Prefs.master ? "🎄" : "🎄̶"
         NotificationCenter.default.addObserver(forName: .waterSnooze, object: nil, queue: .main) { _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10 * 60) { self.remind() }   // "Later" = ask again in 10 min
+            self.nextWater = Date().addingTimeInterval(AppDelegate.waterInterval)        // "Later" = ask again in 30 min
         }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.saverCheck() }
-        Timer.scheduledTimer(withTimeInterval: 20 * 60, repeats: true) { _ in self.remind() }
+        // water reminder: every 30 minutes, first one 30 minutes after launch (never right at start-up)
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
+            if Date() >= self.nextWater { self.remind() }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { Updater.check(manual: false) }               // auto-update:
         Timer.scheduledTimer(withTimeInterval: 3 * 60 * 60, repeats: true) { _ in Updater.check(manual: false) }  // at launch + every 3 h
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.remind() }   // first one shortly after launch
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.hangSingNow() }   // hanging Santa says hello with a song
     }
 
     @objc func hangSingNow() { if Prefs.master && Prefs.hang { NotificationCenter.default.post(name: .hangSing, object: nil) } }
     @objc func checkUpdates() { Updater.check(manual: true) }
     @objc func callPlow() { NotificationCenter.default.post(name: .callPlow, object: nil) }
-    @objc func remind() { if Prefs.master && Prefs.santa { NotificationCenter.default.post(name: .waterReminder, object: nil) } }
+    static let waterInterval: TimeInterval = 30 * 60                                  // Santa water reminder: every 30 min
+    var nextWater = Date().addingTimeInterval(AppDelegate.waterInterval)
+    @objc func remind() {
+        nextWater = Date().addingTimeInterval(AppDelegate.waterInterval)                // every visit restarts the 30-min countdown
+        if Prefs.master && Prefs.santa && saverWindows.isEmpty { NotificationCenter.default.post(name: .waterReminder, object: nil) }
+    }
 
     func loginOn() -> Bool { if #available(macOS 13.0, *) { return SMAppService.mainApp.status == .enabled }; return false }
     func loginTitle() -> String { "Start at login:  \(loginOn() ? "ON" : "OFF")" }
@@ -933,7 +940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func label(_ key: String) -> String {
         let names = ["master": "Christmas effects", "snow": "Snow & snowplow",
-                     "ornaments": "Hanging balloons & stars", "santa": "Santa water reminders",
+                     "ornaments": "Hanging balloons & stars", "santa": "Santa water reminders (every 30 min)",
                      "saver": "Screensaver (after \(Int(AppDelegate.idleMinutes)) min idle)",
                      "hang": "Hanging Santa on rope (top-right)", "hangAuto": "     Swing automatically", "hangHover": "     Swing when mouse touches him",
                      "hangSing": "     Santa sings Jingle Bells (sound)"]

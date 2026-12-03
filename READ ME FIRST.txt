@@ -27,6 +27,6 @@ USING IT
       move the mouse or press any key to exit.
     - "Remind me to drink water now" to test Santa
     - Quit
-  Santa visits every 20 minutes:  Drank it = celebrate,  Later = sad + asks again in 10 min,  X = dismiss.
+  Santa visits every 30 minutes (first visit 30 min after start):  Done = celebrate,  Later = asks again in 30 min,  X = dismiss.
 
 UNINSTALL: Quit from the menu, then delete the app from Applications.
