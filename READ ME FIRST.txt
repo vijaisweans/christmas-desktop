@@ -27,6 +27,10 @@ USING IT
       move the mouse or press any key to exit.
     - "Remind me to drink water now" to test Santa
     - Quit
+  Screensaver settings (in the 🎄 menu):
+    - "Christmas picture (default)" or "Choose my own picture(s)…" (pick several for a slideshow)
+    - "Start after" 1 / 2 / 5 / 10 / 15 / 30 minutes idle
+    - "Ornaments on screensaver" on/off,  "Preview screensaver"
   Santa visits every 30 minutes (first visit 30 min after start):  Done = celebrate,  Later = asks again in 30 min,  X = dismiss.
 
 UNINSTALL: Quit from the menu, then delete the app from Applications.

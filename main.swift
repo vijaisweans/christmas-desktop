@@ -1,6 +1,7 @@
 import Cocoa
 import ServiceManagement
 import AVFoundation
+import UniformTypeIdentifiers
 
 // ---------- On/off switches (saved between launches) ----------
 enum Prefs {
@@ -13,7 +14,61 @@ enum Prefs {
     static var hang: Bool { flag("hang") }          // Santa hanging on a rope, top-right
     static var hangAuto: Bool { flag("hangAuto") }  // ...swings by himself
     static var hangHover: Bool { flag("hangHover") }// ...swings when the mouse brushes past him
-    static var hangSing: Bool { flag("hangSing") }  // ...sings Jingle Bells (sound)
+    static var hangSing: Bool { flag("hangSing") }
+    static var saverOrn: Bool { flag("saverOrn") }  // ornaments on the screensaver  // ...sings Jingle Bells (sound)
+}
+
+// ---------- Screensaver pictures chosen by the user (copied into Application Support) ----------
+enum SaverPics {
+    static let dir: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("ChristmasDesktop/Screensaver", isDirectory: true)
+    }()
+    static var names: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "saverPics") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "saverPics") }
+    }
+    static var urls: [URL] {
+        names.map { dir.appendingPathComponent($0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+    static var isCustom: Bool { !urls.isEmpty }
+
+    /// Lets the user pick one or more pictures; returns true if the selection changed.
+    static func choose() -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = "Choose screensaver picture(s)"
+        panel.message = "Pick one picture, or several for a slideshow (changes every minute)."
+        panel.prompt = "Use for Screensaver"
+        panel.allowsMultipleSelection = true; panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return false }
+        clear()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var saved: [String] = []
+        for (i, u) in panel.urls.prefix(50).enumerated() {
+            let name = String(format: "pic_%02d.%@", i, u.pathExtension.isEmpty ? "img" : u.pathExtension.lowercased())
+            if (try? FileManager.default.copyItem(at: u, to: dir.appendingPathComponent(name))) != nil { saved.append(name) }
+        }
+        names = saved
+        return true
+    }
+    static func clear() {
+        for n in names { try? FileManager.default.removeItem(at: dir.appendingPathComponent(n)) }
+        names = []
+    }
+    /// Draws `im` aspect-filled into a bitmap of the screen's pixel size (done once per picture).
+    static func cover(_ im: NSImage, size: CGSize, scale: CGFloat) -> CGImage? {
+        let pw = max(1, Int(size.width * scale)), ph = max(1, Int(size.height * scale))
+        guard let cg = im.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)
+        else { return nil }
+        ctx.interpolationQuality = .high
+        let iw = CGFloat(cg.width), ih = CGFloat(cg.height), sc = max(CGFloat(pw) / iw, CGFloat(ph) / ih)
+        ctx.draw(cg, in: CGRect(x: (CGFloat(pw) - iw * sc) / 2, y: (CGFloat(ph) - ih * sc) / 2, width: iw * sc, height: ih * sc))
+        return ctx.makeImage()
+    }
 }
 
 // ---------- Overlay view: draws ornaments, snow and Santa ----------
@@ -65,6 +120,17 @@ final class FestiveView: NSView {
     var plowSpeed: CGFloat { saver ? 55 : 240 }
     var plowScale: CGFloat { saver ? 1.25 : 0.75 }
     static let bgImg = ld("screensaver_bg")
+    // screensaver background: the Christmas picture, or the user's own picture(s) as a slideshow
+    var picURLs: [URL] = [], customPics = false, picCache: [Int: CGImage] = [:], picIndex = 0, slideT: CGFloat = 0
+    static let slideEvery: CGFloat = 60, fadeTime: CGFloat = 1.5
+    func pic(_ i: Int) -> CGImage? {
+        if let c = picCache[i] { return c }
+        let im: NSImage? = (customPics ? NSImage(contentsOf: picURLs[i]) : nil) ?? FestiveView.bgImg   // unreadable picture -> Christmas one
+        guard let src = im, let cg = SaverPics.cover(src, size: bounds.size, scale: screenRef.backingScaleFactor) else { return nil }
+        picCache = picCache.filter { $0.key == picIndex || $0.key == (picIndex + 1) % max(1, picURLs.count) }   // keep only current + next
+        picCache[i] = cg
+        return cg
+    }
     func stop() { timer?.invalidate(); timer = nil; NotificationCenter.default.removeObserver(self) }
     var baseY: CGFloat { screenRef.visibleFrame.minY - screenRef.frame.minY }  // top of Dock
 
@@ -93,7 +159,11 @@ final class FestiveView: NSView {
         }
         // hanging decorations: 0 red ball, 1 bells, 2 Christmas tree, 3 snowman, 4 gold star  (heights in px)
         let kinds: [(kind: Int, h: ClosedRange<CGFloat>)] = [(0, 26...34), (0, 26...34), (1, 28...36), (1, 28...36), (2, 40...50), (3, 36...44), (4, 28...36), (4, 28...36)]
-        if saver { layoutSaver(); startTimer(); return }
+        if saver {
+            picURLs = SaverPics.urls; customPics = !picURLs.isEmpty
+            if !customPics { picURLs = [URL(fileURLWithPath: "default")] }
+            layoutSaver(); startTimer(); return
+        }
         var x: CGFloat = 170                       // start right of the window's red/yellow/green buttons
         while x < w - 40 {
             let k = kinds.randomElement()!
@@ -127,6 +197,18 @@ final class FestiveView: NSView {
     // ornaments hang from branch points of the trees in the picture (picture pixels, y from the top)
     func layoutSaver() {
         let W = bounds.width, H = bounds.height
+        guard Prefs.saverOrn else { ornaments = []; return }
+        if customPics {                       // own picture: ornaments hang along the top edge
+            ornaments = []
+            let kinds: [(Int, ClosedRange<CGFloat>)] = [(0, 30...40), (1, 32...42), (2, 44...54), (3, 40...48), (4, 32...40)]
+            var x: CGFloat = 50
+            while x < W - 50 {
+                let k = kinds.randomElement()!
+                ornaments.append(Ornament(x: x, len: .random(in: 14...60), kind: k.0, size: .random(in: k.1), phase: .random(in: 0...6.28)))
+                x += .random(in: 110...190)
+            }
+            return
+        }
         let sc = max(W / 1672, H / 941), ox = (W - 1672 * sc) / 2, oy = (H - 941 * sc) / 2
         let pts: [(CGFloat, CGFloat)] = [(110,330),(205,285),(150,430),(235,420),(80,500),(265,500),(172,235),
             (905,290),(955,385),(868,395),(915,235),
@@ -222,6 +304,10 @@ final class FestiveView: NSView {
         for i in sparkles.indices { sparkles[i].x += sparkles[i].vx * dt; sparkles[i].y += sparkles[i].vy * dt; sparkles[i].vy -= 60 * dt; sparkles[i].life -= dt * 0.9 }
         sparkles.removeAll { $0.life <= 0 }
 
+        if saver && picURLs.count > 1 {
+            slideT += dt
+            if slideT >= FestiveView.slideEvery + FestiveView.fadeTime { slideT = 0; picIndex = (picIndex + 1) % picURLs.count }
+        }
         if saver {     // ornaments just sway gently in the breeze
             for i in ornaments.indices {
                 let k = 900 / (ornaments[i].len + 30)
@@ -392,11 +478,17 @@ final class FestiveView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.clear(bounds)
-        if saver, let bg = FestiveView.bgImg {
-            let sc = max(bounds.width / bg.size.width, bounds.height / bg.size.height)
-            let dw = bg.size.width * sc, dh = bg.size.height * sc
-            bg.draw(in: CGRect(x: (bounds.width - dw) / 2, y: (bounds.height - dh) / 2, width: dw, height: dh))
-        } else if saver { ctx.setFillColor(NSColor(calibratedRed: 0.03, green: 0.06, blue: 0.16, alpha: 1).cgColor); ctx.fill(bounds) }
+        if saver {
+            ctx.setFillColor(NSColor(calibratedRed: 0.03, green: 0.06, blue: 0.16, alpha: 1).cgColor); ctx.fill(bounds)
+            if let cur = pic(picIndex) { ctx.draw(cur, in: bounds) }
+            if picURLs.count > 1 && slideT > FestiveView.slideEvery {        // crossfade to the next picture
+                let next = (picIndex + 1) % picURLs.count
+                if let nx = pic(next) {
+                    ctx.saveGState(); ctx.setAlpha(min(1, (slideT - FestiveView.slideEvery) / FestiveView.fadeTime))
+                    ctx.draw(nx, in: bounds); ctx.restoreGState()
+                }
+            }
+        }
         let top = bounds.height
 
         // Hanging balloons / stars (swinging on strings)
@@ -824,7 +916,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem!
     var saverWindows: [NSWindow] = []
     var saverStarted = Date()
-    static let idleMinutes: Double = 5
+    static var idleMinutes: Double {
+        let v = UserDefaults.standard.double(forKey: "saverIdle"); return v > 0 ? v : 5
+    }
+    var saverMenu = NSMenu()
 
     func idleSeconds() -> Double {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
@@ -880,6 +975,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggle("", "ornaments")
         toggle("", "santa")
         toggle("", "saver")
+        let ss = NSMenuItem(title: "Screensaver settings", action: nil, keyEquivalent: "")
+        ss.submenu = saverMenu; menu.addItem(ss)
+        buildSaverMenu()
         menu.addItem(.separator())
         toggle("", "hang")
         toggle("", "hangAuto")
@@ -920,6 +1018,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func hangSingNow() { if Prefs.master && Prefs.hang { NotificationCenter.default.post(name: .hangSing, object: nil) } }
     @objc func checkUpdates() { Updater.check(manual: true) }
+
+    // ---------- Screensaver settings submenu ----------
+    func buildSaverMenu() {
+        let m = saverMenu; m.removeAllItems(); m.autoenablesItems = false
+        let custom = SaverPics.isCustom, count = SaverPics.urls.count
+        let def = NSMenuItem(title: "Christmas picture (default)", action: #selector(useDefaultPic), keyEquivalent: "")
+        def.target = self; def.state = custom ? .off : .on; m.addItem(def)
+        let own = NSMenuItem(title: custom ? "My own picture\(count > 1 ? "s (\(count), slideshow)" : "") – change…" : "Choose my own picture(s)…",
+                             action: #selector(chooseOwnPics), keyEquivalent: "")
+        own.target = self; own.state = custom ? .on : .off; m.addItem(own)
+        m.addItem(.separator())
+        let head = NSMenuItem(title: "Start after", action: nil, keyEquivalent: ""); head.isEnabled = false; m.addItem(head)
+        for mins in [1, 2, 5, 10, 15, 30] {
+            let it = NSMenuItem(title: "   \(mins) minute\(mins == 1 ? "" : "s") idle", action: #selector(setIdle(_:)), keyEquivalent: "")
+            it.target = self; it.tag = mins; it.state = Int(AppDelegate.idleMinutes) == mins ? .on : .off; m.addItem(it)
+        }
+        m.addItem(.separator())
+        let orn = NSMenuItem(title: label("saverOrn"), action: #selector(toggled(_:)), keyEquivalent: "")
+        orn.target = self; orn.representedObject = "saverOrn"; orn.state = Prefs.saverOrn ? .on : .off; m.addItem(orn)
+        m.addItem(.separator())
+        let pv = NSMenuItem(title: "Preview screensaver", action: #selector(startSaver), keyEquivalent: "")
+        pv.target = self; m.addItem(pv)
+    }
+    func refreshSaverLabels() {
+        buildSaverMenu()
+        if let it = statusItem.menu?.items.first(where: { ($0.representedObject as? String) == "saver" }) { it.title = label("saver") }
+    }
+    @objc func useDefaultPic() { SaverPics.clear(); refreshSaverLabels() }
+    @objc func chooseOwnPics() { _ = SaverPics.choose(); refreshSaverLabels() }
+    @objc func setIdle(_ item: NSMenuItem) { UserDefaults.standard.set(Double(item.tag), forKey: "saverIdle"); refreshSaverLabels() }
     @objc func callPlow() { NotificationCenter.default.post(name: .callPlow, object: nil) }
     static let waterInterval: TimeInterval = 30 * 60                                  // Santa water reminder: every 30 min
     var nextWater = Date().addingTimeInterval(AppDelegate.waterInterval)
@@ -943,7 +1071,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      "ornaments": "Hanging balloons & stars", "santa": "Santa water reminders (every 30 min)",
                      "saver": "Screensaver (after \(Int(AppDelegate.idleMinutes)) min idle)",
                      "hang": "Hanging Santa on rope (top-right)", "hangAuto": "     Swing automatically", "hangHover": "     Swing when mouse touches him",
-                     "hangSing": "     Santa sings Jingle Bells (sound)"]
+                     "hangSing": "     Santa sings Jingle Bells (sound)", "saverOrn": "Ornaments on screensaver"]
         return "\(names[key] ?? key):  \(Prefs.flag(key) ? "ON" : "OFF")"
     }
 
