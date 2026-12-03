@@ -2,7 +2,7 @@
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np, math, cv2
 from scipy import ndimage as ndi
-D='/private/tmp/claude-502/-Users-vijai/2a0d1d56-ef20-4316-90ed-f735ee1555f2/scratchpad/'
+D='./'  # folder holding sheet_alpha.png (the turnaround sheet)
 sheet=Image.open(D+'sheet_alpha.png').convert('RGBA')
 S=np.array(sheet); H,W=S.shape[:2]
 rows=np.arange(H)[:,None]*np.ones((1,W),int); cols=np.ones((H,1),int)*np.arange(W)[None,:]

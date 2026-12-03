@@ -792,6 +792,86 @@ final class Jingle {
     func stop() { if ready { player.stop() } }
 }
 
+// ---------- Auto-update from GitHub Releases ----------
+// Each release carries latest.json ({"version": "1.6"}) and ChristmasDesktop.zip. Apps check every few hours
+// and, when a newer version exists, download it, swap the .app in place and relaunch.
+enum Updater {
+    static let base = ProcessInfo.processInfo.environment["CFD_UPDATE_BASE"]
+        ?? "https://github.com/vijaisweans/christmas-desktop/releases/latest/download"
+    static var current: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    static var busy = false
+
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let x = a.split(separator: ".").map { Int($0) ?? 0 }, y = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(x.count, y.count) {
+            let p = i < x.count ? x[i] : 0, q = i < y.count ? y[i] : 0
+            if p != q { return p > q }
+        }
+        return false
+    }
+
+    static func check(manual: Bool) {
+        guard Bundle.main.bundleURL.pathExtension == "app" else {
+            if manual { tell("Updates work for the installed app (ChristmasDesktop.app), not this development copy.") }
+            return
+        }
+        guard !busy else { return }
+        busy = true
+        let req = URLRequest(url: URL(string: base + "/latest.json")!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            guard let data = data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let v = obj["version"] as? String else {
+                finish(manual ? "Couldn't reach the update server. Please try again later." : nil); return
+            }
+            if isNewer(v, than: current) { install(v, manual: manual) }
+            else { finish(manual ? "You're up to date (version \(current))." : nil) }
+        }.resume()
+    }
+
+    static func install(_ v: String, manual: Bool) {
+        let target = Bundle.main.bundleURL
+        guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
+            finish("Version \(v) is available, but this copy can't update itself. Move ChristmasDesktop.app to Applications and try again.")
+            return
+        }
+        URLSession.shared.downloadTask(with: URL(string: base + "/ChristmasDesktop.zip")!) { file, _, _ in
+            guard let file = file else { finish(manual ? "Download failed. Please try again later." : nil); return }
+            let work = FileManager.default.temporaryDirectory.appendingPathComponent("cfd-update-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let zip = work.appendingPathComponent("update.zip")
+            try? FileManager.default.moveItem(at: file, to: zip)
+            let unzip = Process()
+            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); unzip.arguments = ["-x", "-k", zip.path, work.path]
+            try? unzip.run(); unzip.waitUntilExit()
+            let found = FileManager.default.enumerator(at: work, includingPropertiesForKeys: nil)?
+                .compactMap { $0 as? URL }.first { $0.lastPathComponent == "ChristmasDesktop.app" }
+            guard let app = found, let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")),
+                  (info["CFBundleShortVersionString"] as? String) == v else {
+                finish(manual ? "The downloaded update looked wrong, so it was not installed." : nil); return
+            }
+            func q(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let script = "while kill -0 \(pid) 2>/dev/null; do sleep 0.3; done; rm -rf \(q(target.path)); " +
+                         "mv \(q(app.path)) \(q(target.path)); xattr -cr \(q(target.path)); open \(q(target.path)); rm -rf \(q(work.path))"
+            let swap = Process()
+            swap.executableURL = URL(fileURLWithPath: "/bin/sh"); swap.arguments = ["-c", script]
+            do { try swap.run() } catch { finish(manual ? "Couldn't install the update." : nil); return }
+            DispatchQueue.main.async { NSApp.terminate(nil) }          // the helper swaps the app and relaunches it
+        }.resume()
+    }
+
+    static func finish(_ message: String?) {
+        DispatchQueue.main.async {
+            busy = false
+            if let m = message { tell(m) }
+        }
+    }
+    static func tell(_ m: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert(); a.messageText = "Christmas Desktop"; a.informativeText = m; a.runModal()
+    }
+}
+
 // ---------- App ----------
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var windows: [NSWindow] = []
@@ -874,6 +954,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let plow = NSMenuItem(title: "Call snowplow now", action: #selector(callPlow), keyEquivalent: "p")
         plow.target = self; menu.addItem(plow)
         menu.addItem(.separator())
+        let upd = NSMenuItem(title: "Check for updates…  (version \(Updater.current))", action: #selector(checkUpdates), keyEquivalent: "")
+        upd.target = self; menu.addItem(upd)
         menu.addItem(NSMenuItem(title: "Quit Christmas Desktop", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
         statusItem.button?.title = Prefs.master ? "🎄" : "🎄̶"
@@ -882,11 +964,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.saverCheck() }
         Timer.scheduledTimer(withTimeInterval: 20 * 60, repeats: true) { _ in self.remind() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { Updater.check(manual: false) }               // auto-update:
+        Timer.scheduledTimer(withTimeInterval: 3 * 60 * 60, repeats: true) { _ in Updater.check(manual: false) }  // at launch + every 3 h
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.remind() }   // first one shortly after launch
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.hangSingNow() }   // hanging Santa says hello with a song
     }
 
     @objc func hangSingNow() { if Prefs.master && Prefs.hang { NotificationCenter.default.post(name: .hangSing, object: nil) } }
+    @objc func checkUpdates() { Updater.check(manual: true) }
     @objc func callPlow() { NotificationCenter.default.post(name: .callPlow, object: nil) }
     @objc func remind() { if Prefs.master && Prefs.santa { NotificationCenter.default.post(name: .waterReminder, object: nil) } }
 
@@ -943,7 +1028,7 @@ if CommandLine.arguments.contains("--snapsaver") {
     _ = NSApplication.shared
     let v = FestiveView(screen: NSScreen.screens[0], saver: true)
     v.setFrameSize(NSSize(width: 1672, height: 941)); v.layoutSaver()
-    let out = "/private/tmp/claude-502/-Users-vijai/2a0d1d56-ef20-4316-90ed-f735ee1555f2/scratchpad/saver.png"
+    let out = NSTemporaryDirectory() + "saver.png"
     v.heights = Array(repeating: 0, count: 1672 / 4 + 2)
     for _ in 0..<600 { v.tick(1/60) }
     for i in v.ornaments.indices { v.ornaments[i].angle = 0.25 }
@@ -960,7 +1045,7 @@ if CommandLine.arguments.contains("--snap") {
     v.frame = NSRect(x: 0, y: 0, width: 900, height: 420)
     let keepOrn = v.ornaments.filter { $0.x < 880 }
     v.ornaments = []
-    let outDir = "/private/tmp/claude-502/-Users-vijai/2a0d1d56-ef20-4316-90ed-f735ee1555f2/scratchpad/"
+    let outDir = NSTemporaryDirectory()
     func shot(_ name: String) {
         let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
         v.cacheDisplay(in: v.bounds, to: rep)
